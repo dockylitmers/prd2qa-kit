@@ -1,0 +1,22 @@
+id: home
+area: customer
+path: /
+name: {ko: "홈", en: "Home"}
+initialStatus: review
+shots:
+  - {state: new, name: {ko: "신상품 탭", en: "New tab"}, file: /prd2qa/shots/home/new.webp, capturedAt: "2026-01-01 10:00", viewport: [390, 844]}
+  - {state: popular, name: {ko: "인기 탭", en: "Popular tab"}, file: /prd2qa/shots/home/popular.webp, capturedAt: "2026-01-01 10:00", viewport: [390, 844]}
+elements:
+  - {no: 1, label: {ko: "검색", en: "Search"}, kind: act, box: [4.1, 8.0, 91.8, 5.5]}
+  - {no: 2, label: {ko: "홈 탭", en: "Home tabs"}, kind: tab, tabs: [new, popular], box: [4.1, 16.0, 91.8, 5.0]}
+  - {no: 3, label: {ko: "상품 카드", en: "Product cards"}, kind: nav, to: product-list, box: [4.1, 24.0, 91.8, 50.0]}
+  - {no: 4, label: {ko: "장바구니", en: "Cart"}, kind: nav, to: cart, pt: [90.0, 3.5]}
+requirements:
+  - topic: {ko: "홈 탭", en: "Home tabs"}
+    items:
+      - {ref: FR-1.1-001}
+      - {ref: FR-1.1-002}
+      - {oos: {ko: "고객이 탭 순서를 바꾸는 기능", en: "Letting customers reorder the tabs"}}
+tcs:
+  - {id: TC-1.1-E1, ref: FR-1.1-001, srs: {page: 03-functional-specs/home, example: E1}}
+  - {id: TC-1.1-E2, ref: FR-1.1-002, srs: {page: 03-functional-specs/home, example: E2}, dev: {by: "개발자A", at: "2026-01-01T09:00:00+09:00", src: "#12"}}

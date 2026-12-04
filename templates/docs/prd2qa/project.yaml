@@ -1,0 +1,6 @@
+# 보드 전체 설정. key는 글 번호 앞에 붙는다(QA-12).
+key: QA
+name: {ko: "샘플 쇼핑몰", en: "Sample Shop"}
+areas:
+  - {id: customer, name: {ko: "고객", en: "Customer"}, root: {ko: "고객 앱", en: "Customer app"}}
+  - {id: admin, name: {ko: "관리자", en: "Admin"}, root: {ko: "관리자", en: "Admin"}}

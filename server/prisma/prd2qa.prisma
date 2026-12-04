@@ -1,0 +1,329 @@
+/// The QA board (prd2qa) keeps its own people, separate from customer and
+/// staff accounts: an admin invites an email address and the person signs in
+/// with a code mailed to it.
+model Prd2qaPerson {
+  personId       BigInt                     @id @default(autoincrement()) @map("person_id")
+  /// Lowercased; the address codes are mailed to.
+  email          String                     @unique @db.VarChar(255)
+  name           String                     @db.VarChar(60)
+  /// admin | dev | client
+  role           String                     @db.VarChar(10)
+  /// Set when an admin switches the person off; they cannot sign in after.
+  deactivatedAt  DateTime?                  @map("deactivated_at") @db.DateTime(3)
+  invitedById    BigInt?                    @map("invited_by")
+  lastLoginAt    DateTime?                  @map("last_login_at") @db.DateTime(3)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.DateTime(3)
+  loginCodes     Prd2qaLoginCode[]
+  screenStatuses Prd2qaScreenStatus[]
+  screenChanges  Prd2qaScreenStatusChange[]
+  tcChecks       Prd2qaTcCheck[]
+  posts          Prd2qaPost[]               @relation("Prd2qaPost_Author")
+  assignedPosts  Prd2qaPost[]               @relation("Prd2qaPost_Assignee")
+  postEvents     Prd2qaPostEvent[]
+  comments       Prd2qaComment[]
+  attachments    Prd2qaAttachment[]
+  uploadTokens   Prd2qaUploadToken[]
+  activities     Prd2qaActivity[]
+  storiesAdded   Prd2qaStory[]              @relation("Prd2qaStory_CreatedBy")
+  storiesChanged Prd2qaStory[]              @relation("Prd2qaStory_UpdatedBy")
+  notifications  Prd2qaNotification[]       @relation("Prd2qaNotification_Person")
+  notified       Prd2qaNotification[]       @relation("Prd2qaNotification_Actor")
+
+  @@map("prd2qa_person")
+}
+
+/// A six-digit sign-in code. Only the person's latest code is checked; it
+/// works once, for ten minutes, and the fifth wrong entry retires it.
+model Prd2qaLoginCode {
+  loginCodeId    BigInt       @id @default(autoincrement()) @map("login_code_id")
+  personId       BigInt       @map("person_id")
+  /// The code encrypted for its person, so an admin can read it out when the
+  /// mail does not arrive. Cleared once the code is used or retired.
+  codeCipher     String?      @map("code_cipher") @db.VarChar(200)
+  failedAttempts Int          @default(0) @map("failed_attempts")
+  /// sending | sent | skipped | failed
+  mailStatus     String       @default("sending") @map("mail_status") @db.VarChar(10)
+  expiresAt      DateTime     @map("expires_at") @db.DateTime(3)
+  usedAt         DateTime?    @map("used_at") @db.DateTime(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  person         Prd2qaPerson @relation(fields: [personId], references: [personId])
+
+  @@index([personId, createdAt])
+  @@map("prd2qa_login_code")
+}
+
+/// A screen's current status once someone has set it; screens without a row
+/// show the initial status from their content file.
+model Prd2qaScreenStatus {
+  screenId    String       @id @map("screen_id") @db.VarChar(80)
+  /// plan | dev | built | review | done
+  status      String       @db.VarChar(10)
+  updatedById BigInt       @map("updated_by")
+  updatedAt   DateTime     @map("updated_at") @db.DateTime(3)
+  updatedBy   Prd2qaPerson @relation(fields: [updatedById], references: [personId])
+
+  @@index([updatedById])
+  @@map("prd2qa_screen_status")
+}
+
+model Prd2qaScreenStatusChange {
+  changeId    BigInt       @id @default(autoincrement()) @map("change_id")
+  screenId    String       @map("screen_id") @db.VarChar(80)
+  fromStatus  String?      @map("from_status") @db.VarChar(10)
+  toStatus    String       @map("to_status") @db.VarChar(10)
+  changedById BigInt       @map("changed_by")
+  changedAt   DateTime     @default(now()) @map("changed_at") @db.DateTime(3)
+  changedBy   Prd2qaPerson @relation(fields: [changedById], references: [personId])
+
+  @@index([screenId, changedAt])
+  @@index([changedById])
+  @@map("prd2qa_screen_status_change")
+}
+
+/// One side's result for a test case on a screen in a review round: the
+/// developer's and the client's are kept apart.
+model Prd2qaTcCheck {
+  tcCheckId   BigInt       @id @default(autoincrement()) @map("tc_check_id")
+  round       Int          @default(1)
+  screenId    String       @map("screen_id") @db.VarChar(80)
+  tcId        String       @map("tc_id") @db.VarChar(80)
+  /// dev | client
+  role        String       @db.VarChar(10)
+  /// pass | fail
+  result      String       @db.VarChar(10)
+  checkedById BigInt       @map("checked_by")
+  checkedAt   DateTime     @map("checked_at") @db.DateTime(3)
+  /// The post written about this failure: the first post linking the test
+  /// case after it failed. A new failure starts without one.
+  postId      BigInt?      @map("post_id")
+  checkedBy   Prd2qaPerson @relation(fields: [checkedById], references: [personId])
+  post        Prd2qaPost?  @relation(fields: [postId], references: [postId])
+
+  @@unique([round, screenId, tcId, role])
+  @@index([tcId, result])
+  @@index([checkedById])
+  @@index([postId])
+  @@map("prd2qa_tc_check")
+}
+
+/// A bug, opinion or question, coded `<project key>-<number>` (PS-12).
+model Prd2qaPost {
+  postId        BigInt               @id @default(autoincrement()) @map("post_id")
+  code          String               @unique @db.VarChar(20)
+  /// bug | opinion | question
+  type          String               @db.VarChar(10)
+  /// bug: new, triaged, fixing, retest, pending, closed; opinion: new,
+  /// reviewing, reviewed, implementing, retest, pending, closed; question:
+  /// new, answered, pending, closed.
+  status        String               @db.VarChar(20)
+  /// Why a closed post was closed, from its type's list. Bugs and questions
+  /// closed before every type needed one may have none.
+  resolution    String?              @db.VarChar(20)
+  title         String               @db.VarChar(200)
+  /// On a bug, more details below the steps, expected and actual result.
+  body          String               @db.Text
+  /// The phone the post is about: ios | android | both; null when not given.
+  device        String?              @db.VarChar(10)
+  /// A bug's steps to reproduce, set when it is written.
+  steps         String?              @db.Text
+  /// What a bug's steps should have done.
+  expected      String?              @db.Text
+  /// What a bug's steps did instead.
+  actual        String?              @db.Text
+  screenId      String?              @map("screen_id") @db.VarChar(80)
+  /// Test case and requirement IDs the post is about, e.g. TC-3.1-E4.
+  links         Json
+  /// Issue tracker links, each `{ tool, key, url }`.
+  issues        Json
+  /// Who the text mentions: person IDs as strings, or "all".
+  mentions      Json?
+  authorId      BigInt               @map("author_id")
+  assigneeId    BigInt?              @map("assignee_id")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.DateTime(3)
+  /// When the title or text was last changed after it was written.
+  editedAt      DateTime?            @map("edited_at") @db.DateTime(3)
+  author        Prd2qaPerson         @relation("Prd2qaPost_Author", fields: [authorId], references: [personId])
+  assignee      Prd2qaPerson?        @relation("Prd2qaPost_Assignee", fields: [assigneeId], references: [personId])
+  events        Prd2qaPostEvent[]
+  comments      Prd2qaComment[]
+  attachments   Prd2qaAttachment[]
+  tcChecks      Prd2qaTcCheck[]
+  notifications Prd2qaNotification[]
+
+  @@index([screenId, type])
+  @@index([createdAt])
+  @@index([authorId])
+  @@index([assigneeId])
+  @@map("prd2qa_post")
+}
+
+/// What happened to a post: created, status, type, device, assignee,
+/// issue_added, issue_removed, edited. `data` holds the change, e.g. `{ from, to }`.
+/// referenced: another post's text or comment mentions this post as `#PS-12`,
+/// `{ code, commentId }` (commentId null for the post's own text); one per
+/// mentioning post, by whoever wrote the text, when it was written.
+model Prd2qaPostEvent {
+  eventId   BigInt       @id @default(autoincrement()) @map("event_id")
+  postId    BigInt       @map("post_id")
+  kind      String       @db.VarChar(20)
+  data      Json?
+  actorId   BigInt       @map("actor_id")
+  createdAt DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  post      Prd2qaPost   @relation(fields: [postId], references: [postId])
+  actor     Prd2qaPerson @relation(fields: [actorId], references: [personId])
+
+  @@index([postId, createdAt])
+  @@index([actorId])
+  @@map("prd2qa_post_event")
+}
+
+model Prd2qaComment {
+  commentId     BigInt               @id @default(autoincrement()) @map("comment_id")
+  postId        BigInt               @map("post_id")
+  text          String               @db.Text
+  /// An issue tracker link `{ tool, key, url }`, when the comment names one.
+  issue         Json?
+  /// Who the text mentions: person IDs as strings, or "all".
+  mentions      Json?
+  authorId      BigInt               @map("author_id")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+  post          Prd2qaPost           @relation(fields: [postId], references: [postId])
+  author        Prd2qaPerson         @relation(fields: [authorId], references: [personId])
+  attachments   Prd2qaAttachment[]
+  notifications Prd2qaNotification[]
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+  @@map("prd2qa_comment")
+}
+
+/// An image or video uploaded to the service bucket under its public prefix,
+/// `admin/prd2qa/attachments/`; it belongs to the post or comment it is sent
+/// with.
+model Prd2qaAttachment {
+  attachmentId BigInt         @id @default(autoincrement()) @map("attachment_id")
+  storageKey   String         @unique @map("storage_key") @db.VarChar(255)
+  url          String         @unique @db.VarChar(500)
+  contentType  String         @map("content_type") @db.VarChar(50)
+  size         Int
+  originalName String?        @map("original_name") @db.VarChar(255)
+  uploaderId   BigInt         @map("uploader_id")
+  postId       BigInt?        @map("post_id")
+  commentId    BigInt?        @map("comment_id")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  uploader     Prd2qaPerson   @relation(fields: [uploaderId], references: [personId])
+  post         Prd2qaPost?    @relation(fields: [postId], references: [postId])
+  comment      Prd2qaComment? @relation(fields: [commentId], references: [commentId])
+
+  @@index([uploaderId])
+  @@index([postId])
+  @@index([commentId])
+  @@map("prd2qa_attachment")
+}
+
+/// A one-time pass for one upload sent straight from the browser, so a large
+/// video need not pass through the board's web server. The signed token
+/// names this row; it works for ten minutes and is spent on first use.
+model Prd2qaUploadToken {
+  uploadTokenId BigInt       @id @default(autoincrement()) @map("upload_token_id")
+  personId      BigInt       @map("person_id")
+  expiresAt     DateTime     @map("expires_at") @db.DateTime(3)
+  usedAt        DateTime?    @map("used_at") @db.DateTime(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  person        Prd2qaPerson @relation(fields: [personId], references: [personId])
+
+  @@index([personId])
+  @@map("prd2qa_upload_token")
+}
+
+/// Every write on the board and every sign-in, never a code or a token.
+model Prd2qaActivity {
+  activityId BigInt        @id @default(autoincrement()) @map("activity_id")
+  actorId    BigInt?       @map("actor_id")
+  action     String        @db.VarChar(60)
+  target     String?       @db.VarChar(120)
+  data       Json?
+  ipAddress  String?       @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.DateTime(3)
+  actor      Prd2qaPerson? @relation(fields: [actorId], references: [personId])
+
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("prd2qa_activity")
+}
+
+/// The last post number given out per project key.
+model Prd2qaCodeSequence {
+  projectKey String   @id @map("project_key") @db.VarChar(10)
+  lastNumber Int      @map("last_number")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("prd2qa_code_sequence")
+}
+
+/// A key user story on the storyboard as the board changed it. The content
+/// file's stories come first; a row with baseId changes, moves or (deleted)
+/// hides that story, and a row without one is a story added on the board.
+/// On a content story's row, a null title, steps or position keeps the
+/// file's own.
+model Prd2qaStory {
+  storyId     BigInt       @id @default(autoincrement()) @map("story_id")
+  /// customer | admin | partner, as the content names its areas.
+  area        String       @db.VarChar(40)
+  /// The content file story this row changes; null for a story added here.
+  baseId      String?      @map("base_id") @db.VarChar(80)
+  /// The title in Korean; with it set, titleEn replaces the English one too.
+  titleKo     String?      @map("title_ko") @db.VarChar(60)
+  /// The English title; null shows the Korean one.
+  titleEn     String?      @map("title_en") @db.VarChar(80)
+  /// Screen IDs in order, e.g. `["home", "product-list"]`.
+  steps       Json?
+  /// Smaller comes first; a content story's default is (its index + 1) × 10.
+  position    Int?
+  /// A content story taken off the board.
+  deleted     Boolean      @default(false)
+  createdById BigInt       @map("created_by")
+  updatedById BigInt       @map("updated_by")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
+  createdBy   Prd2qaPerson @relation("Prd2qaStory_CreatedBy", fields: [createdById], references: [personId])
+  updatedBy   Prd2qaPerson @relation("Prd2qaStory_UpdatedBy", fields: [updatedById], references: [personId])
+
+  @@unique([area, baseId])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("prd2qa_story")
+}
+
+/// A note on the board for one person: someone mentioned them in a post or
+/// a comment. Only on the board; nothing is mailed or pushed. A person gets
+/// at most one per post text and one per comment.
+model Prd2qaNotification {
+  notificationId BigInt         @id @default(autoincrement()) @map("notification_id")
+  /// Who it is for.
+  personId       BigInt         @map("person_id")
+  /// mention
+  kind           String         @db.VarChar(20)
+  postId         BigInt         @map("post_id")
+  /// The comment the mention is in; null for the post's own text.
+  commentId      BigInt?        @map("comment_id")
+  /// Who mentioned them.
+  actorId        BigInt         @map("actor_id")
+  /// Mentioned only as one of everyone ("all"), not by name.
+  toAll          Boolean        @default(false) @map("to_all")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  readAt         DateTime?      @map("read_at") @db.DateTime(3)
+  person         Prd2qaPerson   @relation("Prd2qaNotification_Person", fields: [personId], references: [personId])
+  actor          Prd2qaPerson   @relation("Prd2qaNotification_Actor", fields: [actorId], references: [personId])
+  post           Prd2qaPost     @relation(fields: [postId], references: [postId])
+  comment        Prd2qaComment? @relation(fields: [commentId], references: [commentId])
+
+  @@index([personId, readAt, createdAt])
+  @@index([personId, notificationId])
+  @@index([postId, commentId])
+  @@index([commentId])
+  @@index([actorId])
+  @@map("prd2qa_notification")
+}

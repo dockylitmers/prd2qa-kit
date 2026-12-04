@@ -1,0 +1,34 @@
+# 보드의 'PRD' 탭. 요구사항 문장은 여기 쓰지 않고 SRS(docs/srs)에서 ID로 가져온다.
+version: "2026-01-01"
+overview:
+  - label: {ko: "서비스", en: "Service"}
+    text: {ko: "샘플 쇼핑몰은 상품을 골라 장바구니에 담고 한 번에 결제하는 예시 서비스다.", en: "Sample Shop is an example service where customers pick products, add them to a cart and pay at once."}
+  - label: {ko: "사용자", en: "Users"}
+    text: {ko: "고객, 관리자", en: "Customers and admins"}
+  - label: {ko: "합의 방식", en: "How scope is agreed"}
+    text: {ko: "고객사가 SRS 기능 페이지를 확인해 기준선을 정한다. 기준선과 다르면 버그, 없으면 변경 요청이다.", en: "The client confirms each SRS feature page to set a baseline. Behavior that differs from it is a bug; anything not on a page is a change request."}
+story: {ko: "고객으로서, 원하는 상품을 찾아 장바구니에 담고 한 번에 결제하고 싶다.", en: "As a customer, I want to find the products I want, put them in a cart and pay for them at once."}
+features:
+  - id: FUN-01
+    name: {ko: "상품 찾기", en: "Finding products"}
+    value: {ko: "고객이 홈과 상품 목록에서 상품을 찾는다.", en: "Customers find products from the home screen and the product list."}
+    specs:
+      - {ko: "홈 탭(신상품·인기)", en: "Home tabs (New, Popular)"}
+      - {ko: "상품 목록 정렬", en: "Product list sorting"}
+    screens: [home, product-list]
+  - id: FUN-02
+    name: {ko: "장바구니·결제", en: "Cart & checkout"}
+    value: {ko: "고객이 상품을 담고 수량을 바꾼 뒤 골라서 결제한다.", en: "Customers add products, change quantities and pay for the ones they pick."}
+    specs:
+      - {ko: "장바구니 담기·수량", en: "Adding to cart, quantity"}
+      - {ko: "선택 결제", en: "Paying for selected items"}
+    screens: [cart]
+  - id: FUN-03
+    name: {ko: "주문 관리", en: "Order management"}
+    value: {ko: "관리자가 주문을 찾아 상태를 확인한다.", en: "Admins look up orders and check their status."}
+    specs:
+      - {ko: "주문 목록·검색", en: "Order list and search"}
+    screens: [admin-orders]
+  - oos: true
+    name: {ko: "포인트·쿠폰", en: "Points & coupons"}
+    value: {ko: "이번 범위에 들지 않는다.", en: "Not in this scope."}

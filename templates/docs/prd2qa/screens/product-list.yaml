@@ -1,0 +1,24 @@
+id: product-list
+area: customer
+path: /products
+name: {ko: "상품 목록", en: "Product list"}
+initialStatus: built
+shots:
+  - {state: default, name: {ko: "기본", en: "Default"}, file: /prd2qa/shots/product-list/default.webp, capturedAt: "2026-01-01 10:00", viewport: [390, 844]}
+elements:
+  - {no: 1, label: {ko: "정렬", en: "Sort"}, kind: act, box: [64.0, 8.0, 32.0, 5.0]}
+  - {no: 2, label: {ko: "상품 줄", en: "Product rows"}, kind: act, box: [4.1, 15.0, 91.8, 60.0]}
+  - {no: 3, label: {ko: "장바구니 담기", en: "Add to cart"}, kind: nav, to: cart, box: [4.1, 88.0, 91.8, 6.5]}
+requirements:
+  - topic: {ko: "정렬", en: "Sorting"}
+    items:
+      - {ref: FR-1.2-001}
+tcs:
+  - {id: TC-1.2-E1, ref: FR-1.2-001, srs: {page: 03-functional-specs/product-list, example: E1}}
+  - id: TC-1.2-A1
+    ref: FR-1.2-001
+    added:
+      given: {ko: "상품이 하나도 없다", en: "There are no products"}
+      when: {ko: "상품 목록을 연다", en: "Open the product list"}
+      then: {ko: "\"상품이 없어요\"를 보여 준다", en: "It shows \"No products yet\""}
+    wip: {src: "#15"}

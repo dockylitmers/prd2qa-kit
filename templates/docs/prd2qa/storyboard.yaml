@@ -1,0 +1,17 @@
+# 영역별 화면 묶음(groups)과 핵심 흐름(stories). 화면 하나는 한 영역에 한 번만 나온다.
+areas:
+  customer:
+    groups:
+      - id: shop
+        name: {ko: "쇼핑", en: "Shop"}
+        screens: [home, product-list, cart]
+    stories:
+      - id: buy
+        title: {ko: "상품 골라 결제하기", en: "Pick products and pay"}
+        steps: [home, product-list, cart]
+  admin:
+    groups:
+      - id: ops
+        name: {ko: "운영", en: "Operations"}
+        screens: [admin-orders]
+    stories: []
